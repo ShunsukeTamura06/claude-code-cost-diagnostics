@@ -440,37 +440,51 @@ def render(summary: dict[str, Any], settings: list[tuple[str, dict[str, Any]]], 
         "- 通常入力・キャッシュ read・5m/1h write・出力は重複させていません。TTL 不明の書き込みは合計に推定単価を混ぜていません。",
         "",
         "## 改善提案",
+        "",
+        "以下は手動で試す手順です。効果を比較するため、同じモデルと同種の作業で一度に一項目ずつ試してください。",
+        "",
     ]
     high = any(
-        isinstance(value.get("modelSettings"), dict)
-        and any("opus-5-5" in model and data.get("effortLevel") == "high" for model, data in value["modelSettings"].items())
-        for _, value in settings
-    ) or any(value.get("effortLevel") == "high" for _, value in settings)
-    if high and summary["models"].get("claude-opus-5-5", 0):
+        (scope != "user" and value.get("effortLevel") == "high")
+        or (isinstance(value.get("modelSettings"), dict) and any(
+            canonical_model(model) == "claude-opus-5-5" and data.get("effortLevel") == "high"
+            for model, data in value["modelSettings"].items()
+        ))
+        for scope, value in settings
+    )
+    opus_requests = summary["models"].get("claude-opus-5-5", 0)
+    first_proposal = len(lines)
+    if high and opus_requests:
         lines += [
             "### 1. Opus 5.5 の effort を小規模に比較",
-            "- 変更内容: High で実行している作業の一部を Medium で試験する。",
-            "- 具体的な変更: 同種タスクを /effort medium と /effort high で比較し、完了率・手戻り・トークンを記録する。設定は自動変更しない。",
-            "- 根拠（実データ）: 設定で High を検出し、Opus 5.5 の応答を確認。公式の既定値は Medium。削減率はこのログからは未測定。",
+            "- 変更内容：有効な effort が High なら、定型作業の一部を Medium で試す。",
+            "- 具体的な変更",
+            "  1. 対象プロジェクトのシェルで `claude --effort medium` を実行。Claude Code 内の `/effort status` で Medium を確認する。比較用は `claude --effort high` で別セッションを開始する。表示が違う場合は `CLAUDE_CODE_EFFORT_LEVEL` や組織の上限を確認する。",
+            "  2. 同種の作業で完了率・手戻り・トークン数を比較する。セッションの使用量が表示される環境では各セッションの `/usage` を記録する。採用する場合は `.claude/settings.local.json` の `modelSettings` → `claude-opus-5-5` → `effortLevel` を `\"medium\"` にする。元に戻すときはその項目を以前の値へ戻すか、追加した項目を削除する。",
+            f"- 根拠（実データ）：設定ファイルに High の記録があり、期間内の Opus 5.5 の応答は {opus_requests:,} 件。応答ごとの effort と削減率は未確認。",
             "",
         ]
     if t.get("cache_write_5m", 0) and summary["same_session_gaps_5m_to_1h"]:
         lines += [
             "### 2. キャッシュ TTL を条件付きで比較",
-            "- 変更内容: 長い作業間隔のある作業だけ 1h TTL を試験する。",
-            "- 具体的な変更: 5m と 1h の同種セッションで cache write/read と実請求額を比較する。管理者の許可と経路の対応確認後に手動で設定する。",
-            f"- 根拠（実データ）: 5m write {t['cache_write_5m']:,} tokens、5分超〜1時間以内の間隔 {summary['same_session_gaps_5m_to_1h']} 件。間隔だけでは TTL 失効や節約額を証明できない。",
+            "- 変更内容：間隔が空く作業で、メイン会話のプロンプトキャッシュを 1 時間保持する試験を行う。",
+            "- 具体的な変更",
+            "  1. GCP 独自 API や LiteLLM が 1 時間の TTL を上流に渡せることを確認する。メイン会話だけを試すなら、対象プロジェクトの `.claude/settings.local.json` の最上位に `\"promptCacheTtl\": \"1h\"` を追加する。5 分の比較条件では `\"5m\"` を指定する。他の項目を残して追記し、条件ごとに新規セッションを開始する。",
+            "  2. 各条件で同じ会話を 5 分超〜1 時間以内に続ける。セッション別の利用記録で 5m・1h write、read、請求額を比較する。1h write が確認できなければ、TTL の伝達と `FORCE_PROMPT_CACHING_5M`・`CLAUDE_CODE_PROMPT_CACHE_TTL` の上書きを確認する。元に戻す場合は `promptCacheTtl` を以前の値に戻すか、追加した項目を削除する。",
+            f"- 根拠（実データ）：5m write {t['cache_write_5m']:,} トークン、5 分超〜1 時間以内の間隔 {summary['same_session_gaps_5m_to_1h']} 件。キャッシュの失効と節約額は未確認。",
             "",
         ]
     if t.get("cache_read_input_tokens", 0):
         lines += [
             "### 3. 大きなコンテキストの再読込を点検",
-            "- 変更内容: 必要なファイルやツール出力を絞り、長いセッションは /context で確認する。",
-            "- 具体的な変更: /context の内訳を確認し、不要な出力を減らす。自動圧縮の閾値は計測後に判断する。",
-            f"- 根拠（実データ）: キャッシュ read {t['cache_read_input_tokens']:,} tokens。ログの集計だけでは、どのコンテンツが不要かは特定できない。",
+            "- 変更内容：使用量の大きい項目を特定し、次の作業に必要な情報を残す。",
+            "- 具体的な変更",
+            "  1. Claude Code 内で `/context all` を実行する。会話履歴が大きい場合は `/compact 変更したファイル、決定事項、未完了項目、失敗したテストを残す` を実行し、もう一度 `/context all` で使用量を確認する。ツール出力が大きい場合は、次の作業で `失敗したテスト名とエラー末尾30行だけ取得して` と指定する。",
+            "  2. 1M コンテキストの長時間作業で履歴が繰り返し膨らむなら、シェルで `claude --autocompact 400k` を試す。400k は比較用の例。Claude Code 内の `/autocompact` で適用値を確認し、同種作業で圧縮回数・使用量・手戻りを比較する。次回は起動オプションを外すと元の設定に戻る。採用する場合は `.claude/settings.local.json` の対象モデルの `modelSettings` に `\"autoCompactWindow\": 400000` を設定する。",
+            f"- 根拠（実データ）：キャッシュ read {t['cache_read_input_tokens']:,} トークン。大きい項目と適切な圧縮しきい値は未確認。",
             "",
         ]
-    if not lines[-1].startswith("- 根拠") and lines[-1] == "## 改善提案":
+    if len(lines) == first_proposal:
         lines += ["- 提案に必要な利用量が不足しています。/usage と /context の表示を手動で確認してください。", ""]
     lines += [
         "## 未確認・警告",

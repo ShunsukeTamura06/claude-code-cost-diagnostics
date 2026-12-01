@@ -19,6 +19,10 @@ Claude Code を使わず集計だけ確認する場合:
 python3 /path/to/claude-code-cost-diagnostics/scripts/cost_diagnosis.py --project-dir /path/to/target-project
 ```
 
+## 提案を試す
+
+診断結果の「具体的な変更」に、入力先が分かるコマンドや設定ファイルのパス、変更後の確認方法を表示します。手で適用するときに使える JSON の例と元に戻す方法は [設定仕様の適用例](references/configuration.md#提案を手動で試す) にあります。
+
 ## 集計範囲と安全性
 
 - `CLAUDE_CONFIG_DIR` または `~/.claude` の `projects/**/*.jsonl` を直近 30 日分読みます。`--days 7` などで変更できます。`--project-dir` のユーザー・共有・ローカル設定を読みます。

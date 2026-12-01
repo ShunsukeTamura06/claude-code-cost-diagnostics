@@ -137,6 +137,37 @@ class DiagnosisTests(unittest.TestCase):
         self.assertNotIn("secret.invalid", value)
         self.assertIn("ANTHROPIC_BASE_URL", value)
 
+    def test_report_gives_manual_steps_for_supported_proposals(self) -> None:
+        """根拠のある提案に、試験・確認用コマンドと設定先を表示する。"""
+        start = datetime.now(timezone.utc) - timedelta(minutes=20)
+        self.write_log(
+            row(
+                "one", timestamp=start.isoformat(), created=1500,
+                creation={"ephemeral_5m_input_tokens": 1500},
+            ),
+            row("two", timestamp=(start + timedelta(minutes=12)).isoformat()),
+        )
+        settings_path = self.project / ".claude" / "settings.json"
+        settings = '{"modelSettings":{"claude-opus-5-5":{"effortLevel":"high"}}}'
+        settings_path.write_text(settings, encoding="utf-8")
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            result = diag.main([
+                "--claude-dir", str(self.claude), "--project-dir", str(self.project),
+            ])
+        self.assertEqual(result, 0)
+        report = output.getvalue().split("## 改善提案", maxsplit=1)[1]
+        for instruction in (
+            "`claude --effort medium`", "`/effort status`", "`.claude/settings.local.json`",
+            '`"promptCacheTtl": "1h"`', "セッション別の利用記録", "5m write 1,500 トークン",
+            "`/context all`", "`/compact 変更したファイル", "`claude --autocompact 400k`",
+            '`"autoCompactWindow": 400000`',
+        ):
+            with self.subTest(instruction=instruction):
+                self.assertIn(instruction, report)
+        self.assertEqual(settings_path.read_text(encoding="utf-8"), settings)
+        self.assertFalse((settings_path.parent / "settings.local.json").exists())
+
     def test_malformed_line_and_missing_directory(self) -> None:
         """壊れたログを警告し、ログ未作成時も正常に終了する。"""
         records, warnings = diag.scan_logs(self.root / "missing", datetime.now(timezone.utc) - timedelta(days=1))
