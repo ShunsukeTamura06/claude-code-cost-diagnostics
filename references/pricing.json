@@ -1,0 +1,19 @@
+{
+  "checked_at": "2026-12-01",
+  "basis": "Anthropic 公開 API 単価（USD/100万トークン）",
+  "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+  "models": {
+    "claude-opus-5-5": {
+      "input": "4", "output": "20", "cache_read": "0.20",
+      "cache_write_5m": "5", "cache_write_1h": "8"
+    },
+    "claude-sonnet-5-5": {
+      "input": "2", "output": "10", "cache_read": "0.10",
+      "cache_write_5m": "2.50", "cache_write_1h": "4"
+    },
+    "claude-opus-5": {
+      "input": "5", "output": "25", "cache_read": "0.50",
+      "cache_write_5m": "6.25", "cache_write_1h": "10"
+    }
+  }
+}
