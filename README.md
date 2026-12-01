@@ -40,6 +40,8 @@ python3 -m unittest discover -s tests -v
 python3 scripts/cost_diagnosis.py --claude-dir fixtures/example-claude --project-dir fixtures/example-project --days 3650
 ```
 
+Python の集計・秘匿・異常系はテスト済みです。制作環境にある Claude Code は v2.1.160 のため、対象の v2.1.332 で `/cost-diagnosis` を実際に呼び出す統合確認は未実施です。導入先で初回実行し、組織の Skill 許可設定と `${CLAUDE_SKILL_DIR}` の展開を確認してください。
+
 公開資料は全文を転載せず、短い原文引用、取得日、URL、独自要約を `references/` に収録しています。価格・仕様は変更されるため、利用前に社内で配布した版の確認日を見てください。更新時は一次資料を再確認し、テストを実行してください。
 
 本リポジトリの独自コードと文章は MIT License です。Anthropic および LiteLLM の公式資料は各権利者に帰属し、リンク先の文書は同梱していません。
